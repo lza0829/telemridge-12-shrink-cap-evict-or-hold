@@ -41,7 +41,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
           backpressure TEXT NOT NULL,
           downsample_n INTEGER NOT NULL,
           replay_window_sec INTEGER NOT NULL,
-          frozen TEXT NOT NULL DEFAULT '否'
+          frozen TEXT NOT NULL DEFAULT '否',
+          shrink_mode TEXT NOT NULL DEFAULT '钉住现深'
         );
         CREATE TABLE IF NOT EXISTS buffer_rows(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,6 +50,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
           seq INTEGER NOT NULL,
           payload TEXT NOT NULL,
           status TEXT NOT NULL,
+          drop_kind TEXT,
           at TEXT NOT NULL,
           UNIQUE(device_id, seq)
         );
@@ -84,5 +86,27 @@ def init_schema(conn: sqlite3.Connection) -> None:
           projection TEXT NOT NULL,
           at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS shrink_records(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          at TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          action TEXT NOT NULL,
+          old_cap INTEGER NOT NULL,
+          new_cap INTEGER NOT NULL,
+          pre_depth INTEGER NOT NULL,
+          post_depth INTEGER NOT NULL,
+          dropped_count INTEGER NOT NULL DEFAULT 0,
+          dropped_json TEXT NOT NULL DEFAULT '[]',
+          detail TEXT NOT NULL DEFAULT ''
+        );
         """
     )
+    # 轻量迁移：旧库补列（新库的 CREATE 已含这些列，此处幂等）
+    policy_cols = {r["name"] for r in conn.execute("PRAGMA table_info(policy)").fetchall()}
+    if "shrink_mode" not in policy_cols:
+        conn.execute(
+            "ALTER TABLE policy ADD COLUMN shrink_mode TEXT NOT NULL DEFAULT '钉住现深'"
+        )
+    row_cols = {r["name"] for r in conn.execute("PRAGMA table_info(buffer_rows)").fetchall()}
+    if "drop_kind" not in row_cols:
+        conn.execute("ALTER TABLE buffer_rows ADD COLUMN drop_kind TEXT")

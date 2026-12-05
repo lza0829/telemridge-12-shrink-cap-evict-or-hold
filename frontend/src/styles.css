@@ -271,3 +271,152 @@ th {
     height: auto;
   }
 }
+
+/* 策略页：缩容处置听法切换 */
+.shrink-block {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px dashed var(--line);
+}
+
+.shrink-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.55rem;
+}
+
+.shrink-title {
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: var(--teal);
+}
+
+.shrink-hint {
+  font-size: 0.8rem;
+  color: var(--mute);
+}
+
+.shrink-switch {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.7rem;
+}
+
+.shrink-option {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.shrink-option:hover {
+  border-color: var(--teal-2);
+}
+
+.shrink-option.active {
+  border-color: var(--teal);
+  background: linear-gradient(145deg, #f1f8f4, #e6f1ea);
+  box-shadow: 0 6px 18px rgba(11, 61, 58, 0.1);
+}
+
+.shrink-option input[type="radio"] {
+  margin-top: 0.2rem;
+  min-width: auto;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--teal);
+}
+
+.shrink-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.shrink-option-label {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.shrink-option.active .shrink-option-label {
+  color: var(--teal);
+}
+
+.shrink-option-desc {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--mute);
+}
+
+.shrink-last {
+  margin-left: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--teal-2);
+}
+
+/* 水位读：缩容抛痕 */
+.mode-num {
+  font-size: 1.05rem !important;
+  line-height: 1.25;
+  font-family: var(--font) !important;
+  color: var(--lime) !important;
+}
+
+.trace-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.trace-head h2 {
+  font-size: 1.02rem;
+  margin: 0;
+  font-family: var(--display);
+  color: var(--teal);
+}
+
+.trace-at {
+  font-size: 0.78rem;
+  color: var(--mute);
+}
+
+.trace-line {
+  font-size: 0.88rem;
+  line-height: 1.9;
+}
+
+.trace-bad {
+  color: var(--danger);
+}
+
+.trace-ok {
+  color: var(--ok);
+}
+
+.trace-rows {
+  margin-top: 0.4rem;
+}
+
+.trace-seqs {
+  font-size: 0.8rem;
+  max-width: 260px;
+  word-break: break-all;
+}
+
+.trace-mark {
+  margin-left: 0.35rem;
+  font-size: 0.68rem;
+  vertical-align: middle;
+}

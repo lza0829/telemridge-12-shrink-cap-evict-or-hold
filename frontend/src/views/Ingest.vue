@@ -37,7 +37,21 @@
             <td>{{ r.seq }}</td>
             <td>{{ r.device_name }}</td>
             <td>{{ r.payload }}</td>
-            <td><span class="tag">{{ r.status }}</span></td>
+            <td>
+              <span class="tag" :class="statusClass(r.status)">{{ r.status }}</span>
+              <span
+                v-if="r.drop_kind === '缩容抛余'"
+                class="tag bad trace-mark"
+                title="策略页缩容处置「立刻抛多余」留下的丢弃痕"
+                >缩容抛痕</span
+              >
+              <span
+                v-else-if="r.drop_kind === '急抛'"
+                class="tag bad trace-mark"
+                title="急抛钮单独执行的紧急清空"
+                >急抛痕</span
+              >
+            </td>
             <td class="mono">{{ r.at }}</td>
           </tr>
         </tbody>
@@ -55,6 +69,13 @@ const deviceId = ref(1);
 const payload = ref("温22.0");
 const msg = ref("");
 const err = ref(false);
+
+function statusClass(status) {
+  if (status === "丢弃") return "bad";
+  if (status === "待补") return "warn";
+  if (status === "已发") return "ok";
+  return "ok";
+}
 
 async function load() {
   rows.value = await api.get("/入缓条");

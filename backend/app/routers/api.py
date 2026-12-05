@@ -21,6 +21,11 @@ class PolicyIn(BaseModel):
     downsample_n: int | None = None
     replay_window_sec: int | None = None
     frozen: str | None = None
+    shrink_mode: str | None = None
+    # 兼容外部用别的字段名投递缩容处置听法
+    shrink_policy: str | None = None
+    shrink_handling: str | None = None
+    shrink_disposition: str | None = None
 
 
 class DeviceIn(BaseModel):
@@ -127,8 +132,32 @@ def get_policy():
 def set_policy(body: PolicyIn):
     with db() as conn:
         pol = telem.get_policy(conn)
+        old_cap = int(pol["buffer_cap"])
+
+        # 缩容处置听法：优先取显式字段，兼容别名字段；缺省沿用库里的当前档
+        raw_mode = (
+            body.shrink_mode
+            or body.shrink_policy
+            or body.shrink_handling
+            or body.shrink_disposition
+        )
+        if raw_mode is not None and str(raw_mode).strip() != "":
+            shrink_mode = telem.normalize_shrink_mode(raw_mode)
+            if shrink_mode is None:
+                raise HTTPException(400, f"缩容处置听法无效：{raw_mode}")
+        else:
+            shrink_mode = telem.policy_shrink_mode(conn)
+
+        new_cap = body.buffer_cap if body.buffer_cap is not None else int(pol["buffer_cap"])
+        if int(new_cap) < 1:
+            raise HTTPException(400, "缓冲上限必须为正整数")
+        if body.soft_water is not None and int(body.soft_water) < 1:
+            raise HTTPException(400, "软水位必须为正整数")
+        if body.hard_water is not None and int(body.hard_water) < 1:
+            raise HTTPException(400, "硬水位必须为正整数")
+
         fields = {
-            "buffer_cap": body.buffer_cap if body.buffer_cap is not None else pol["buffer_cap"],
+            "buffer_cap": new_cap,
             "soft_water": body.soft_water if body.soft_water is not None else pol["soft_water"],
             "hard_water": body.hard_water if body.hard_water is not None else pol["hard_water"],
             "backpressure": body.backpressure or pol["backpressure"],
@@ -137,13 +166,16 @@ def set_policy(body: PolicyIn):
             if body.replay_window_sec is not None
             else pol["replay_window_sec"],
             "frozen": body.frozen or pol["frozen"],
+            "shrink_mode": shrink_mode,
         }
         if fields["backpressure"] not in ("丢弃", "拒收", "降采样"):
             raise HTTPException(400, "背压模式无效")
+        if fields["frozen"] not in ("是", "否"):
+            raise HTTPException(400, "冻结取值无效")
         conn.execute(
             """
             UPDATE policy SET buffer_cap=?, soft_water=?, hard_water=?, backpressure=?,
-              downsample_n=?, replay_window_sec=?, frozen=? WHERE id=1
+              downsample_n=?, replay_window_sec=?, frozen=?, shrink_mode=? WHERE id=1
             """,
             (
                 fields["buffer_cap"],
@@ -153,11 +185,21 @@ def set_policy(body: PolicyIn):
                 fields["downsample_n"],
                 fields["replay_window_sec"],
                 fields["frozen"],
+                fields["shrink_mode"],
             ),
         )
         telem.add_event(conn, None, "改策略", str(fields))
-        telem.refresh_verify(conn)
-        return fields
+
+        # 只有请求里显式带了缓冲上限（策略页保存）才走缩容分叉；
+        # 背压骨/稀样骨等只存各自字段的保存不得触发缩容。
+        shrink_info = None
+        if body.buffer_cap is not None:
+            shrink_info = telem.apply_cap_shrink(
+                conn, shrink_mode, int(fields["buffer_cap"]), old_cap
+            )
+        else:
+            telem.refresh_verify(conn)
+        return {**fields, "shrink": shrink_info}
 
 
 @router.get("/水位读")
@@ -165,14 +207,26 @@ def watermark():
     with db() as conn:
         pol = telem.get_policy(conn)
         depth = telem.active_depth(conn)
+        cap = int(pol["buffer_cap"])
         return {
             "depth": depth,
-            "buffer_cap": pol["buffer_cap"],
+            "buffer_cap": cap,
             "soft_water": pol["soft_water"],
             "hard_water": pol["hard_water"],
+            "shrink_mode": telem.policy_shrink_mode(conn),
+            "over_cap": depth > cap,
+            "within_cap": depth <= cap,
+            "cap_slack": max(0, cap - depth),
             "over_soft": depth >= int(pol["soft_water"]),
             "over_hard": depth >= int(pol["hard_water"]),
+            "last_shrink": telem.latest_shrink(conn),
         }
+
+
+@router.get("/缩容痕")
+def shrink_traces():
+    with db() as conn:
+        return telem.list_shrinks(conn, limit=50)
 
 
 @router.get("/断线签")
@@ -315,7 +369,8 @@ def half_finish(body: HalfFinishIn):
 def force_drop():
     with db() as conn:
         cur = conn.execute(
-            "UPDATE buffer_rows SET status='丢弃' WHERE status IN ('在缓','待补')"
+            "UPDATE buffer_rows SET status='丢弃', drop_kind='急抛' "
+            "WHERE status IN ('在缓','待补')"
         )
         n = cur.rowcount
         conn.execute("UPDATE disconnects SET pending=0")
@@ -335,7 +390,11 @@ def verify():
             "depth": telem.active_depth(conn),
             **row_dict(telem.get_policy(conn)),
         }
-        return {"projection": row_dict(row), "watermark": water}
+        return {
+            "projection": row_dict(row),
+            "watermark": water,
+            "last_shrink": telem.latest_shrink(conn),
+        }
 
 
 @router.get("/事件")
